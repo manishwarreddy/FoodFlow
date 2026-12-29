@@ -12,8 +12,42 @@ import type {
   User,
 } from "../types";
 
-const configuredBase = import.meta.env.VITE_API_BASE_URL || "/api";
-export const API_BASE_URL = configuredBase.replace(/\/+$/, "");
+function normalizeApiBaseUrl(raw?: string) {
+  const trimmed = (raw || "").trim().replace(/\/+$/, "");
+  if (!trimmed || trimmed === "/api") {
+    return "/api";
+  }
+  // Remove any duplicate trailing /api segments, then append exactly one /api.
+  const withoutTrailingApi = trimmed.replace(/(?:\/api)+$/i, "");
+  return withoutTrailingApi ? `${withoutTrailingApi}/api` : "/api";
+}
+
+export const API_BASE_URL = normalizeApiBaseUrl(import.meta.env.VITE_API_BASE_URL);
+
+const parseJsonResponse = async <T>(response: Response): Promise<T> => {
+  const contentType = (response.headers.get("content-type") || "").toLowerCase();
+  const text = await response.text();
+  if (!text) {
+    return undefined as T;
+  }
+
+  const looksLikeHtml = /^\s*<!doctype|^\s*<html/i.test(text);
+  if (looksLikeHtml || (contentType && !contentType.includes("json"))) {
+    throw new ApiError(
+      "The API returned an unexpected non-JSON response. Verify VITE_API_BASE_URL points to your Render backend URL ending with /api (not the Vercel frontend domain).",
+      response.status,
+    );
+  }
+
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    throw new ApiError(
+      "The API returned an invalid JSON response. Please try again shortly.",
+      response.status,
+    );
+  }
+};
 
 export class ApiError extends Error {
   readonly status: number;
@@ -97,7 +131,7 @@ export async function apiRequest<T>(
   }
 
   if (response.status === 204) return undefined as T;
-  return (await response.json()) as T;
+  return parseJsonResponse<T>(response);
 }
 
 export async function apiBlob(path: string): Promise<Blob> {
@@ -126,6 +160,13 @@ export async function apiBlob(path: string): Promise<Blob> {
   }
   if (!response.ok) {
     throw new ApiError(await readErrorMessage(response), response.status);
+  }
+  const contentType = (response.headers.get("content-type") || "").toLowerCase();
+  if (contentType.includes("text/html")) {
+    throw new ApiError(
+      "Expected a file download but received HTML. Verify VITE_API_BASE_URL points to your Render backend URL ending with /api.",
+      response.status,
+    );
   }
   return response.blob();
 }
@@ -168,14 +209,29 @@ export function uploadImageWithProgress<T>(
         window.dispatchEvent(new Event("foodflow:unauthorized"));
       }
 
+      const contentType = (xhr.getResponseHeader("content-type") || "").toLowerCase();
+      const rawText = xhr.responseText || "";
+      const looksLikeHtml = /^\s*<!doctype|^\s*<html/i.test(rawText);
+
       let body: unknown = null;
-      try {
-        body = xhr.responseText ? JSON.parse(xhr.responseText) : null;
-      } catch {
-        // Non-JSON response body.
+      if (!looksLikeHtml && rawText) {
+        try {
+          body = JSON.parse(rawText);
+        } catch {
+          // Non-JSON response body handled below.
+        }
       }
 
       if (xhr.status >= 200 && xhr.status < 300) {
+        if (looksLikeHtml || (contentType && !contentType.includes("json"))) {
+          reject(
+            new ApiError(
+              "The API returned HTML instead of JSON. Verify VITE_API_BASE_URL points to your Render backend URL ending with /api.",
+              xhr.status,
+            ),
+          );
+          return;
+        }
         resolve(body as T);
         return;
       }
