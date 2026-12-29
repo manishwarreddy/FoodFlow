@@ -109,6 +109,40 @@ test("CORS allows configured dev origin, supports OPTIONS preflight, and rejects
     });
     assert.equal(prodAllowed.status, 200);
     assert.equal(prodAllowed.headers["access-control-allow-origin"], "https://foodflow.example.com");
+
+    // Production Vercel origin with quotes, whitespace, mixed case, and trailing slash/path normalizes cleanly.
+    const vercelOrigin = "https://foodflowfrontend-six.vercel.app";
+    process.env.CORS_ORIGIN = `  "https://FoodFlowFrontend-Six.vercel.app/" , https://other.example.com/app `;
+    const vercelGet = await sendRequest({
+      port,
+      path: "/",
+      headers: { Origin: vercelOrigin },
+    });
+    assert.equal(vercelGet.status, 200);
+    assert.equal(vercelGet.headers["access-control-allow-origin"], vercelOrigin);
+
+    const vercelPreflight = await sendRequest({
+      port,
+      method: "OPTIONS",
+      path: "/api/auth/login",
+      headers: {
+        Origin: vercelOrigin,
+        "Access-Control-Request-Method": "POST",
+        "Access-Control-Request-Headers": "Content-Type,Authorization",
+      },
+    });
+    assert.equal(vercelPreflight.status, 204);
+    assert.equal(vercelPreflight.headers["access-control-allow-origin"], vercelOrigin);
+    assert.equal(vercelPreflight.headers["access-control-allow-methods"], "GET,POST,PUT,DELETE,OPTIONS");
+    assert.equal(vercelPreflight.headers["access-control-allow-headers"], "Content-Type,Authorization");
+
+    const stillBlocked = await sendRequest({
+      port,
+      path: "/",
+      headers: { Origin: "https://unapproved.vercel.app" },
+    });
+    assert.equal(stillBlocked.status, 403);
+    assert.equal(stillBlocked.headers["access-control-allow-origin"], undefined);
   } finally {
     process.env.NODE_ENV = prevEnv;
     if (prevOrigins === undefined) {

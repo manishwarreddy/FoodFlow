@@ -3,10 +3,25 @@ const DEFAULT_DEV_ORIGINS = [
   "http://127.0.0.1:5173",
 ];
 
+const normalizeOrigin = (value) => {
+  if (typeof value !== "string") return "";
+  const cleaned = value.trim().replace(/^['"]+|['"]+$/g, "").trim();
+  if (!cleaned) return "";
+  try {
+    const parsed = new URL(cleaned);
+    if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+      return parsed.origin.toLowerCase();
+    }
+  } catch {
+    // Fall back to string normalization for malformed entries (won't match valid origins).
+  }
+  return cleaned.replace(/\/+$/, "").toLowerCase();
+};
+
 const getAllowedOrigins = () => {
   const configured = (process.env.CORS_ORIGIN || "")
     .split(",")
-    .map((origin) => origin.trim().replace(/\/+$/, ""))
+    .map(normalizeOrigin)
     .filter(Boolean);
 
   if (configured.length > 0) {
@@ -30,7 +45,7 @@ const createCorsMiddleware = () => (req, res, next) => {
     return next();
   }
 
-  const normalizedOrigin = origin.replace(/\/+$/, "");
+  const normalizedOrigin = normalizeOrigin(origin);
   const allowedOrigins = getAllowedOrigins();
 
   if (!allowedOrigins.has(normalizedOrigin)) {
@@ -52,4 +67,4 @@ const createCorsMiddleware = () => (req, res, next) => {
   return next();
 };
 
-module.exports = { createCorsMiddleware, getAllowedOrigins };
+module.exports = { createCorsMiddleware, getAllowedOrigins, normalizeOrigin };
