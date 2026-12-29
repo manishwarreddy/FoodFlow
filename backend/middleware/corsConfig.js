@@ -36,6 +36,15 @@ const getAllowedOrigins = () => {
   return new Set(DEFAULT_DEV_ORIGINS);
 };
 
+const logCorsStartupConfig = () => {
+  const allowed = [...getAllowedOrigins()];
+  if (allowed.length === 0) {
+    console.warn("CORS config: 0 allowed origins configured (all browser cross-origin requests will be rejected).");
+    return;
+  }
+  console.log(`CORS config: ${allowed.length} allowed origin(s): ${allowed.join(", ")}`);
+};
+
 const createCorsMiddleware = () => (req, res, next) => {
   const origin = req.get("Origin");
   if (!origin) {
@@ -49,6 +58,9 @@ const createCorsMiddleware = () => (req, res, next) => {
   const allowedOrigins = getAllowedOrigins();
 
   if (!allowedOrigins.has(normalizedOrigin)) {
+    console.warn(
+      `CORS rejected: method=${req.method} path=${req.path} origin=${normalizedOrigin} allowedCount=${allowedOrigins.size}`
+    );
     return res.status(403).json({
       message: "Origin is not allowed by CORS policy.",
     });
@@ -67,4 +79,4 @@ const createCorsMiddleware = () => (req, res, next) => {
   return next();
 };
 
-module.exports = { createCorsMiddleware, getAllowedOrigins, normalizeOrigin };
+module.exports = { createCorsMiddleware, getAllowedOrigins, normalizeOrigin, logCorsStartupConfig };

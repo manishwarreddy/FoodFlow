@@ -7,7 +7,7 @@ const { loadEnv } = require("./config/loadEnv");
 loadEnv();
 
 const connectDB = require("./config/db");
-const { createCorsMiddleware } = require("./middleware/corsConfig");
+const { createCorsMiddleware, logCorsStartupConfig } = require("./middleware/corsConfig");
 const User = require("./models/User");
 const Order = require("./models/Order");
 const Promotion = require("./models/Promotion");
@@ -98,6 +98,7 @@ const startServer = async () => {
   // Wait for unique and query indexes before accepting traffic.
   await Promise.all([User.init(), Promotion.init(), Order.init()]);
 
+  logCorsStartupConfig();
   const HOST = process.env.HOST || "0.0.0.0";
   app.listen(PORT, HOST, () => {
     console.log(`FoodFlow API server is running on http://${HOST}:${PORT}`);

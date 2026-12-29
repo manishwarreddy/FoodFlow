@@ -136,6 +136,19 @@ test("CORS allows configured dev origin, supports OPTIONS preflight, and rejects
     assert.equal(vercelPreflight.headers["access-control-allow-methods"], "GET,POST,PUT,DELETE,OPTIONS");
     assert.equal(vercelPreflight.headers["access-control-allow-headers"], "Content-Type,Authorization");
 
+    const registerPreflight = await sendRequest({
+      port,
+      method: "OPTIONS",
+      path: "/api/auth/register",
+      headers: {
+        Origin: vercelOrigin,
+        "Access-Control-Request-Method": "POST",
+        "Access-Control-Request-Headers": "Content-Type,Authorization",
+      },
+    });
+    assert.equal(registerPreflight.status, 204);
+    assert.equal(registerPreflight.headers["access-control-allow-origin"], vercelOrigin);
+
     const stillBlocked = await sendRequest({
       port,
       path: "/",
