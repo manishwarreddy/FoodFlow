@@ -15,4 +15,4 @@ services:
       - key: JWT_SECRET
         sync: false
       - key: CORS_ORIGIN
-        sync: false
+        value: https://foodflowfrontend-six.vercel.app
